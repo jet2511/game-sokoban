@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TileType, Direction, Position, MoveActionDelta, LevelData, GameMode } from '../domain/types';
 import { SokobanPathfinder } from '../navigation/SokobanPathfinder';
+import { SokobanSolver } from '../navigation/SokobanSolver';
 import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
 import { LevelStorageRepository } from '../repository/LevelStorageRepository';
 import { DEFAULT_LEVELS } from '../data/defaultLevels';
@@ -188,18 +189,60 @@ export class GameScene extends Phaser.Scene {
 
       // Direct key presses
       this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
-        if (this.isGameFinished || this.isAutoMoving) return;
+        if (event.code === 'KeyM') {
+          const isMuted = this.soundSynth.toggleMute();
+          const icon = document.getElementById('sound-icon');
+          if (icon) icon.innerText = isMuted ? '🔇' : '🔊';
+          return;
+        }
 
-        if (event.code === 'KeyZ' && (event.ctrlKey || event.metaKey)) {
+        if (this.isGameFinished) {
+          if (event.code === 'Enter' || event.code === 'Space' || event.code === 'KeyN') {
+            this.soundSynth.playClick();
+            const modal = document.getElementById('modal-win');
+            if (modal) modal.classList.add('hidden');
+            this.loadNextLevel();
+            return;
+          }
+          if (event.code === 'KeyR') {
+            this.soundSynth.playClick();
+            const modal = document.getElementById('modal-win');
+            if (modal) modal.classList.add('hidden');
+            this.scene.restart();
+            return;
+          }
+          if (event.code === 'Escape' || event.code === 'KeyB') {
+            this.soundSynth.playClick();
+            const modal = document.getElementById('modal-win');
+            if (modal) modal.classList.add('hidden');
+            this.returnToLevelSelect();
+            return;
+          }
+          return;
+        }
+
+        if (this.isAutoMoving) return;
+
+        if (event.code === 'Escape' || event.code === 'KeyB') {
+          this.soundSynth.playClick();
+          this.returnToLevelSelect();
+          return;
+        }
+
+        if (event.code === 'KeyZ' || (event.code === 'KeyZ' && (event.ctrlKey || event.metaKey))) {
           this.undo();
           return;
         }
-        if (event.code === 'KeyY' && (event.ctrlKey || event.metaKey)) {
+        if (event.code === 'KeyY' || (event.code === 'KeyY' && (event.ctrlKey || event.metaKey))) {
           this.redo();
           return;
         }
         if (event.code === 'KeyR') {
           this.resetLevel();
+          return;
+        }
+        if (event.code === 'KeyH') {
+          this.requestHint();
           return;
         }
 
@@ -253,7 +296,7 @@ export class GameScene extends Phaser.Scene {
     if (btnBack) {
       btnBack.onclick = () => {
         this.soundSynth.playClick();
-        this.scene.start('LevelSelectScene');
+        this.returnToLevelSelect();
       };
     }
 
@@ -267,6 +310,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Control buttons
+    const btnHint = document.getElementById('btn-hint');
+    if (btnHint) {
+      btnHint.onclick = () => this.requestHint();
+    }
+
     const btnUndo = document.getElementById('btn-undo');
     if (btnUndo) {
       btnUndo.onclick = () => this.undo();
@@ -644,6 +692,43 @@ export class GameScene extends Phaser.Scene {
       }
     }
     // If no next level, return to level select
+    this.returnToLevelSelect();
+  }
+
+  private returnToLevelSelect() {
+    this.hideHTMLOverlay();
     this.scene.start('LevelSelectScene');
+  }
+
+  private hideHTMLOverlay() {
+    const header = document.getElementById('game-header');
+    if (header) header.classList.add('hidden');
+    const controls = document.getElementById('game-controls-overlay');
+    if (controls) controls.classList.add('hidden');
+    const dpad = document.getElementById('dpad-overlay');
+    if (dpad) dpad.classList.add('hidden');
+  }
+
+  private requestHint() {
+    if (this.isGameFinished || this.isAutoMoving) return;
+
+    const nextDir = SokobanSolver.getNextMove(this.grid);
+    if (nextDir) {
+      this.soundSynth.playMove();
+      this.movePlayer(nextDir);
+    } else {
+      this.showToast('⚠️ Bàn chơi đã kẹt! Hãy dùng UNDO (Z) hoặc RESET (R).');
+    }
+  }
+
+  private showToast(message: string) {
+    const toast = document.getElementById('toast-notification');
+    if (toast) {
+      toast.innerText = message;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2500);
+    }
   }
 }

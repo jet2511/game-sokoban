@@ -143,6 +143,36 @@ body, html {
   background-color: var(--danger-btn-hover);
 }
 
+.retro-btn.btn-warning {
+  background-color: #ff9800;
+  border-color: #c77700;
+  box-shadow: 0 4px 0 #c77700;
+  color: #101520;
+  font-weight: bold;
+}
+
+.retro-btn.btn-warning:hover {
+  background-color: #ffaa2b;
+}
+
+/* Toast Message Notification */
+.toast-message {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(230, 57, 70, 0.95);
+  color: #ffffff;
+  padding: 10px 20px;
+  border-radius: 8px;
+  border: 2px solid #ff7b86;
+  font-size: 0.8rem;
+  font-family: var(--font-retro);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  z-index: 50;
+  animation: fadeIn 0.2s ease-in-out;
+}
+
 /* Main Phaser Game Container - Perfect Centering */
 #game-container {
   flex: 1;

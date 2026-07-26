@@ -3,12 +3,14 @@ import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
 
 export class MenuScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
+  private isHelpOpen = false;
 
   constructor() {
     super('MenuScene');
   }
 
   create() {
+    this.isHelpOpen = false;
     const { width, height } = this.scale;
 
     // Background title decoration
@@ -62,23 +64,41 @@ export class MenuScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    // Buttons with clean retro text (no broken emoji glyphs in canvas font)
-    this.createMenuButton(width / 2, height * 0.58, '▶ CHƠI THEO MÀN', () => {
+    // Buttons with clean retro text
+    this.createMenuButton(width / 2, height * 0.58, '▶ [1] CHƠI THEO MÀN', () => {
       this.soundSynth.playClick();
       this.scene.start('LevelSelectScene');
     });
 
-    this.createMenuButton(width / 2, height * 0.68, '⚙ TRÌNH TẠO MÀN (EDITOR)', () => {
+    this.createMenuButton(width / 2, height * 0.68, '⚙ [2] TRÌNH TẠO MÀN', () => {
       this.soundSynth.playClick();
       this.scene.start('EditorScene');
     });
 
-    this.createMenuButton(width / 2, height * 0.78, '? HƯỚNG DẪN CHƠI', () => {
+    this.createMenuButton(width / 2, height * 0.78, '? [3/H] HƯỚNG DẪN CHƠI', () => {
       this.soundSynth.playClick();
       this.showHelpModal();
     });
 
-    // Hide HTML Header if visible
+    // Keyboard Shortcuts for MenuScene
+    if (this.input.keyboard) {
+      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+        if (this.isHelpOpen) return;
+
+        if (event.code === 'Digit1' || event.code === 'Numpad1' || event.code === 'KeyP') {
+          this.soundSynth.playClick();
+          this.scene.start('LevelSelectScene');
+        } else if (event.code === 'Digit2' || event.code === 'Numpad2' || event.code === 'KeyE') {
+          this.soundSynth.playClick();
+          this.scene.start('EditorScene');
+        } else if (event.code === 'Digit3' || event.code === 'Numpad3' || event.code === 'KeyH' || event.code === 'Slash') {
+          this.soundSynth.playClick();
+          this.showHelpModal();
+        }
+      });
+    }
+
+    // Hide HTML Overlays
     const header = document.getElementById('game-header');
     if (header) header.classList.add('hidden');
     const controls = document.getElementById('game-controls-overlay');
@@ -90,7 +110,7 @@ export class MenuScene extends Phaser.Scene {
   private createMenuButton(x: number, y: number, label: string, onClick: () => void) {
     const btnContainer = this.add.container(x, y);
 
-    const btnWidth = 320;
+    const btnWidth = 340;
     const btnHeight = 48;
 
     const bg = this.add.graphics();
@@ -107,7 +127,6 @@ export class MenuScene extends Phaser.Scene {
 
     btnContainer.add([bg, text]);
     
-    // Explicit interactive hit area for Phaser container centered at 0,0
     btnContainer.setInteractive(
       new Phaser.Geom.Rectangle(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight),
       Phaser.Geom.Rectangle.Contains
@@ -135,49 +154,88 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private showHelpModal() {
+    this.isHelpOpen = true;
     const { width, height } = this.scale;
     const overlay = this.add.container(0, 0).setDepth(100);
 
     const backdrop = this.add.graphics();
     backdrop.fillStyle(0x05080e, 0.85);
     backdrop.fillRect(0, 0, width, height);
-    backdrop.setInteractive({ useHandCursor: true });
 
     const card = this.add.graphics();
     card.fillStyle(0x1e2638, 1);
-    card.fillRoundedRect(width / 2 - 200, height / 2 - 160, 400, 320, 12);
+    card.fillRoundedRect(width / 2 - 220, height / 2 - 180, 440, 360, 12);
     card.lineStyle(4, 0x3b4866, 1);
-    card.strokeRoundedRect(width / 2 - 200, height / 2 - 160, 400, 320, 12);
+    card.strokeRoundedRect(width / 2 - 220, height / 2 - 180, 440, 360, 12);
 
-    const title = this.add.text(width / 2, height / 2 - 130, '📜 HƯỚNG DẪN CHƠI', {
+    const title = this.add.text(width / 2, height / 2 - 145, '📜 HƯỚNG DẪN CHƠI', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '18px',
       color: '#ffd700'
     }).setOrigin(0.5);
 
-    const content = this.add.text(width / 2, height / 2 - 20, 
-      '1. Di chuyển bằng phím WASD / Mũi Tên hoặc D-Pad trên màn hình.\n\n' +
-      '2. Chạm/Nhấp chuột vào ô sàn trống để Nhân Vật TỰ ĐỘNG TÌM ĐƯỜNG di chuyển.\n\n' +
-      '3. Đẩy tất cả các THÙNG GỖ ($) vào vị trí MỤC TIÊU (.) để giành chiến thắng.\n\n' +
-      '4. Sử dụng nút UNDO (Ctrl+Z) nếu đi nhầm bước.', {
+    const content = this.add.text(width / 2, height / 2 - 30, 
+      '1. Di chuyển bằng phím WASD / Mũi Tên hoặc D-Pad.\n\n' +
+      '2. Nhấp ô sàn trống để Nhân Vật TỰ ĐỘNG TÌM ĐƯỜNG.\n\n' +
+      '3. Đẩy tất cả THÙNG GỖ ($) vào MỤC TIÊU (.).\n\n' +
+      '4. Phím tắt Game: [H] Gợi ý | [Z] Undo | [Y] Redo | [R] Reset | [M] Âm thanh | [Esc] Menu', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '12px',
       color: '#c4d4f2',
-      wordWrap: { width: 360 },
+      wordWrap: { width: 400 },
       align: 'left'
     }).setOrigin(0.5);
 
-    const closeBtn = this.add.text(width / 2, height / 2 + 120, '[ ĐÃ HIỂU - ĐÓNG ]', {
+    // Interactive Close Button Container
+    const closeBtnContainer = this.add.container(width / 2, height / 2 + 130);
+    const closeBtnWidth = 240;
+    const closeBtnHeight = 40;
+
+    const closeBg = this.add.graphics();
+    closeBg.fillStyle(0x2a354d, 1);
+    closeBg.fillRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+    closeBg.lineStyle(2, 0x64ffda, 1);
+    closeBg.strokeRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+
+    const closeText = this.add.text(0, 0, '[ ĐÃ HIỂU - ĐÓNG (ESC) ]', {
       fontFamily: 'Silkscreen, monospace',
-      fontSize: '14px',
+      fontSize: '13px',
       color: '#64ffda'
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    }).setOrigin(0.5);
 
-    closeBtn.on('pointerdown', () => {
+    closeBtnContainer.add([closeBg, closeText]);
+    closeBtnContainer.setInteractive(
+      new Phaser.Geom.Rectangle(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight),
+      Phaser.Geom.Rectangle.Contains
+    );
+
+    const closeHelpModal = () => {
+      if (!this.isHelpOpen) return;
+      this.isHelpOpen = false;
       this.soundSynth.playClick();
+      if (this.input.keyboard) {
+        this.input.keyboard.off('keydown', keyListener);
+      }
       overlay.destroy();
-    });
+    };
 
-    overlay.add([backdrop, card, title, content, closeBtn]);
+    closeBtnContainer.on('pointerdown', closeHelpModal);
+    backdrop.setInteractive(
+      new Phaser.Geom.Rectangle(0, 0, width, height),
+      Phaser.Geom.Rectangle.Contains
+    );
+    backdrop.on('pointerdown', closeHelpModal);
+
+    const keyListener = (event: KeyboardEvent) => {
+      if (event.code === 'Escape' || event.code === 'Enter' || event.code === 'Space' || event.code === 'KeyH') {
+        closeHelpModal();
+      }
+    };
+
+    if (this.input.keyboard) {
+      this.input.keyboard.on('keydown', keyListener);
+    }
+
+    overlay.add([backdrop, card, title, content, closeBtnContainer]);
   }
 }
