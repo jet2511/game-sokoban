@@ -63,6 +63,7 @@ export class EditorScene extends Phaser.Scene {
     this.setupBoardDimensions();
     this.renderEditorBoard();
     this.setupActionButtons();
+    this.setupInputListeners();
 
     // Hide Game HUD Overlay
     const header = document.getElementById('game-header');
@@ -71,6 +72,49 @@ export class EditorScene extends Phaser.Scene {
     if (controls) controls.classList.add('hidden');
     const dpad = document.getElementById('dpad-overlay');
     if (dpad) dpad.classList.add('hidden');
+  }
+
+  private setupInputListeners() {
+    if (this.input.keyboard) {
+      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+        if (event.code === 'Escape' || event.code === 'KeyB') {
+          this.soundSynth.playClick();
+          this.scene.start('MenuScene');
+          return;
+        }
+
+        if (event.code === 'Digit1' || event.code === 'Numpad1') {
+          this.selectTileFromHotkey(TileType.Wall);
+        } else if (event.code === 'Digit2' || event.code === 'Numpad2') {
+          this.selectTileFromHotkey(TileType.Empty);
+        } else if (event.code === 'Digit3' || event.code === 'Numpad3') {
+          this.selectTileFromHotkey(TileType.Target);
+        } else if (event.code === 'Digit4' || event.code === 'Numpad4') {
+          this.selectTileFromHotkey(TileType.Box);
+        } else if (event.code === 'Digit5' || event.code === 'Numpad5') {
+          this.selectTileFromHotkey(TileType.Player);
+        } else if (event.code === 'KeyP') {
+          if (this.validateLevel()) {
+            const customLevel = this.buildCustomLevelData();
+            this.scene.start('GameScene', { levelData: customLevel, mode: GameMode.Custom });
+          }
+        } else if (event.code === 'KeyS' && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          if (this.validateLevel()) {
+            const customLevel = this.buildCustomLevelData();
+            LevelStorageRepository.saveCustomLevel(customLevel);
+            this.soundSynth.playWin();
+            RetroToast.show('✅ Đã lưu màn chơi tự tạo vào danh sách!', 'success');
+          }
+        }
+      });
+    }
+  }
+
+  private selectTileFromHotkey(tile: TileType) {
+    this.soundSynth.playClick();
+    this.selectedTileType = tile;
+    this.updatePaletteSelection();
   }
 
   private setupPalette() {

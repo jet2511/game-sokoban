@@ -10,6 +10,7 @@ export class LevelSelectScene extends Phaser.Scene {
   private currentPage: number = 1;
   private itemsPerPage: number = 10; // 5 cols x 2 rows
   private contentContainer: Phaser.GameObjects.Container | null = null;
+  private pageLevels: LevelData[] = [];
 
   constructor() {
     super('LevelSelectScene');
@@ -33,7 +34,7 @@ export class LevelSelectScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Back to Menu Button
-    const backBtn = this.add.text(30, 35, '◀ MENU', {
+    const backBtn = this.add.text(30, 35, '◀ MENU (ESC)', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '14px',
       color: '#64ffda'
@@ -49,6 +50,73 @@ export class LevelSelectScene extends Phaser.Scene {
 
     // Render levels for current tab & page
     this.renderLevelGrid();
+
+    // Register Hotkeys
+    this.setupInputListeners();
+  }
+
+  private setupInputListeners() {
+    if (this.input.keyboard) {
+      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+        if (event.code === 'Escape' || event.code === 'KeyB') {
+          this.soundSynth.playClick();
+          this.scene.start('MenuScene');
+          return;
+        }
+
+        let allLevels: LevelData[] = [];
+        if (this.currentTab <= 3) {
+          allLevels = DEFAULT_LEVELS.filter(l => l.chapter === this.currentTab);
+        } else {
+          allLevels = LevelStorageRepository.getCustomLevels();
+        }
+        const totalPages = Math.max(1, Math.ceil(allLevels.length / this.itemsPerPage));
+
+        if (event.code === 'ArrowLeft' || event.code === 'PageUp') {
+          if (this.currentPage > 1) {
+            this.soundSynth.playClick();
+            this.currentPage--;
+            this.renderLevelGrid();
+          }
+          return;
+        }
+
+        if (event.code === 'ArrowRight' || event.code === 'PageDown') {
+          if (this.currentPage < totalPages) {
+            this.soundSynth.playClick();
+            this.currentPage++;
+            this.renderLevelGrid();
+          }
+          return;
+        }
+
+        // Hotkeys 1-9 & 0 for selecting level cards 1-10 on current page
+        let levelIndex = -1;
+        if (event.code.startsWith('Digit')) {
+          const digit = parseInt(event.code.replace('Digit', ''), 10);
+          if (digit >= 1 && digit <= 9) levelIndex = digit - 1;
+          if (digit === 0) levelIndex = 9;
+        } else if (event.code.startsWith('Numpad')) {
+          const digit = parseInt(event.code.replace('Numpad', ''), 10);
+          if (digit >= 1 && digit <= 9) levelIndex = digit - 1;
+          if (digit === 0) levelIndex = 9;
+        }
+
+        if (levelIndex >= 0 && levelIndex < this.pageLevels.length) {
+          const targetLevel = this.pageLevels[levelIndex];
+          const progress = LevelStorageRepository.getLevelProgress(targetLevel.id);
+          const isUnlocked = progress.unlocked || this.currentTab === 4;
+
+          if (isUnlocked) {
+            this.soundSynth.playClick();
+            this.scene.start('GameScene', {
+              levelData: targetLevel,
+              mode: this.currentTab === 4 ? GameMode.Custom : GameMode.Standard
+            });
+          }
+        }
+      });
+    }
   }
 
   private createTabs() {
@@ -134,7 +202,7 @@ export class LevelSelectScene extends Phaser.Scene {
     }
 
     const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    const pageLevels = allLevels.slice(startIndex, startIndex + this.itemsPerPage);
+    this.pageLevels = allLevels.slice(startIndex, startIndex + this.itemsPerPage);
 
     const cardWidth = 135;
     const cardHeight = 100;
@@ -143,7 +211,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const startX = width / 2 - gridWidth / 2 + cardWidth / 2;
     const startY = 160;
 
-    pageLevels.forEach((level, pageIdx) => {
+    this.pageLevels.forEach((level, pageIdx) => {
       const globalIdx = startIndex + pageIdx;
       const col = pageIdx % cols;
       const row = Math.floor(pageIdx / cols);
@@ -173,9 +241,10 @@ export class LevelSelectScene extends Phaser.Scene {
         }).setOrigin(0.5);
         cardContainer.add([lockText, nameText]);
       } else {
-        const numText = this.add.text(0, -22, `${level.chapter ? level.chapter + '-' + (globalIdx + 1) : globalIdx + 1}`, {
+        const keyLabel = pageIdx < 9 ? `[${pageIdx + 1}]` : '[0]';
+        const numText = this.add.text(0, -24, `${keyLabel} ${level.chapter ? level.chapter + '-' + (globalIdx + 1) : globalIdx + 1}`, {
           fontFamily: 'Silkscreen, monospace',
-          fontSize: '15px',
+          fontSize: '13px',
           color: '#ffd700'
         }).setOrigin(0.5);
 
@@ -215,9 +284,9 @@ export class LevelSelectScene extends Phaser.Scene {
     if (totalPages > 1) {
       const paginationY = startY + 2 * (cardHeight + 15) + 30;
       
-      const prevBtn = this.add.text(width / 2 - 100, paginationY, '◀ TRANG TRƯỚC', {
+      const prevBtn = this.add.text(width / 2 - 120, paginationY, '◀ TRANG TRƯỚC (◄/A)', {
         fontFamily: 'Silkscreen, monospace',
-        fontSize: '12px',
+        fontSize: '11px',
         color: this.currentPage > 1 ? '#64ffda' : '#3b4866'
       }).setOrigin(0.5).setInteractive({ useHandCursor: this.currentPage > 1 });
 
@@ -235,9 +304,9 @@ export class LevelSelectScene extends Phaser.Scene {
         color: '#ffffff'
       }).setOrigin(0.5);
 
-      const nextBtn = this.add.text(width / 2 + 100, paginationY, 'TRANG SAU ▶', {
+      const nextBtn = this.add.text(width / 2 + 120, paginationY, 'TRANG SAU (►/D) ▶', {
         fontFamily: 'Silkscreen, monospace',
-        fontSize: '12px',
+        fontSize: '11px',
         color: this.currentPage < totalPages ? '#64ffda' : '#3b4866'
       }).setOrigin(0.5).setInteractive({ useHandCursor: this.currentPage < totalPages });
 
