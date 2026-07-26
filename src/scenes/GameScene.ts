@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TileType, Direction, Position, MoveActionDelta, LevelData, GameMode } from '../domain/types';
 import { SokobanPathfinder } from '../navigation/SokobanPathfinder';
+import { SokobanSolver } from '../navigation/SokobanSolver';
 import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
 import { LevelStorageRepository } from '../repository/LevelStorageRepository';
 import { DEFAULT_LEVELS } from '../data/defaultLevels';
@@ -202,6 +203,10 @@ export class GameScene extends Phaser.Scene {
           this.resetLevel();
           return;
         }
+        if (event.code === 'KeyH') {
+          this.requestHint();
+          return;
+        }
 
         let dir: Direction | null = null;
         if (event.code === 'ArrowUp' || event.code === 'KeyW') dir = Direction.Up;
@@ -267,6 +272,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Control buttons
+    const btnHint = document.getElementById('btn-hint');
+    if (btnHint) {
+      btnHint.onclick = () => this.requestHint();
+    }
+
     const btnUndo = document.getElementById('btn-undo');
     if (btnUndo) {
       btnUndo.onclick = () => this.undo();
@@ -645,5 +655,28 @@ export class GameScene extends Phaser.Scene {
     }
     // If no next level, return to level select
     this.scene.start('LevelSelectScene');
+  }
+
+  private requestHint() {
+    if (this.isGameFinished || this.isAutoMoving) return;
+
+    const nextDir = SokobanSolver.getNextMove(this.grid);
+    if (nextDir) {
+      this.soundSynth.playMove();
+      this.movePlayer(nextDir);
+    } else {
+      this.showToast('⚠️ Bàn chơi đã kẹt! Hãy dùng UNDO (Z) hoặc RESET (R).');
+    }
+  }
+
+  private showToast(message: string) {
+    const toast = document.getElementById('toast-notification');
+    if (toast) {
+      toast.innerText = message;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2500);
+    }
   }
 }

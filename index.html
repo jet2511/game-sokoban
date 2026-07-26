@@ -50,6 +50,9 @@
       <!-- Action Buttons Overlay -->
       <div id="game-controls-overlay" class="hidden">
         <div class="action-bar">
+          <button id="btn-hint" class="retro-btn btn-warning" title="Gợi ý nước đi tiếp theo (H)">
+            💡 HINT
+          </button>
           <button id="btn-undo" class="retro-btn" title="Hoàn tác bước đi (Ctrl+Z)">
             ↩ UNDO (<span id="undo-count">0</span>)
           </button>
@@ -61,6 +64,9 @@
           </button>
         </div>
       </div>
+
+      <!-- Toast Notification Message -->
+      <div id="toast-notification" class="toast-message hidden"></div>
 
       <!-- Mobile D-Pad Touch Overlay -->
       <div id="dpad-overlay" class="hidden">
