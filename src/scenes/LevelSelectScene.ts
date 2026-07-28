@@ -6,9 +6,10 @@ import { LevelData, GameMode } from '../domain/types';
 
 export class LevelSelectScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
-  private currentTab: number = 1; // Chapter 1, 2, 3 or 4 (Custom)
+  public currentTab: number = 1; // Chapter 1, 2, 3 or 4 (Custom)
   private currentPage: number = 1;
   private itemsPerPage: number = 10; // 5 cols x 2 rows
+  public tabsContainer: Phaser.GameObjects.Container | null = null;
   private contentContainer: Phaser.GameObjects.Container | null = null;
   private pageLevels: LevelData[] = [];
 
@@ -53,6 +54,16 @@ export class LevelSelectScene extends Phaser.Scene {
 
     // Register Hotkeys
     this.setupInputListeners();
+  }
+
+  public switchTab(tabId: number) {
+    if (this.currentTab !== tabId) {
+      this.soundSynth.playClick();
+      this.currentTab = tabId;
+      this.currentPage = 1;
+      this.createTabs();
+      this.renderLevelGrid();
+    }
   }
 
   private setupInputListeners() {
@@ -105,13 +116,15 @@ export class LevelSelectScene extends Phaser.Scene {
         if (levelIndex >= 0 && levelIndex < this.pageLevels.length) {
           const targetLevel = this.pageLevels[levelIndex];
           const progress = LevelStorageRepository.getLevelProgress(targetLevel.id);
-          const isUnlocked = progress.unlocked || this.currentTab === 4;
+          const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+          const globalIdx = startIndex + levelIndex;
+          const isUnlocked = progress.unlocked || globalIdx === 0 || this.currentTab === 6;
 
           if (isUnlocked) {
             this.soundSynth.playClick();
             this.scene.start('GameScene', {
               levelData: targetLevel,
-              mode: this.currentTab === 4 ? GameMode.Custom : GameMode.Standard
+              mode: this.currentTab === 6 ? GameMode.Custom : GameMode.Standard
             });
           }
         }
@@ -123,23 +136,33 @@ export class LevelSelectScene extends Phaser.Scene {
     const { width } = this.scale;
     const tabY = 85;
 
+    if (this.tabsContainer) {
+      this.tabsContainer.destroy();
+    }
+    this.tabsContainer = this.add.container(0, 0);
+
     const tabs = [
       { id: 1, label: 'CH.1 TẬP SỰ' },
       { id: 2, label: 'CH.2 THÀNH THẠO' },
       { id: 3, label: 'CH.3 CHUYÊN GIA' },
-      { id: 4, label: '⚙ TỰ TẠO' }
+      { id: 4, label: 'CH.4 MICRO II' },
+      { id: 5, label: 'CH.5 CỔ ĐIỂN 82' },
+      { id: 6, label: '⚙ TỰ TẠO' }
     ];
 
-    const tabWidth = 140;
-    const startX = width / 2 - (tabs.length * (tabWidth + 10)) / 2 + tabWidth / 2;
+    const tabWidth = 118;
+    const spacing = 8;
+    const startX = width / 2 - (tabs.length * (tabWidth + spacing)) / 2 + tabWidth / 2;
 
     tabs.forEach((tab, idx) => {
-      const x = startX + idx * (tabWidth + 10);
+      const x = startX + idx * (tabWidth + spacing);
       const isSelected = this.currentTab === tab.id;
 
       const container = this.add.container(x, tabY);
-      const bg = this.add.graphics();
+      (container as any).isSelected = isSelected;
+      (container as any).tabId = tab.id;
 
+      const bg = this.add.graphics();
       bg.fillStyle(isSelected ? 0x2b7fff : 0x1e2638, 1);
       bg.fillRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
       bg.lineStyle(2, isSelected ? 0x64ffda : 0x3b4866, 1);
@@ -147,7 +170,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
       const text = this.add.text(0, 0, tab.label, {
         fontFamily: 'Silkscreen, monospace',
-        fontSize: '11px',
+        fontSize: '10px',
         color: isSelected ? '#ffffff' : '#c4d4f2'
       }).setOrigin(0.5);
 
@@ -158,13 +181,10 @@ export class LevelSelectScene extends Phaser.Scene {
       );
 
       container.on('pointerdown', () => {
-        if (this.currentTab !== tab.id) {
-          this.soundSynth.playClick();
-          this.currentTab = tab.id;
-          this.currentPage = 1;
-          this.renderLevelGrid();
-        }
+        this.switchTab(tab.id);
       });
+
+      this.tabsContainer!.add(container);
     });
   }
 
@@ -178,13 +198,13 @@ export class LevelSelectScene extends Phaser.Scene {
 
     let allLevels: LevelData[] = [];
 
-    if (this.currentTab <= 3) {
+    if (this.currentTab <= 5) {
       allLevels = DEFAULT_LEVELS.filter(l => l.chapter === this.currentTab);
     } else {
       allLevels = LevelStorageRepository.getCustomLevels();
     }
 
-    if (allLevels.length === 0 && this.currentTab === 4) {
+    if (allLevels.length === 0 && this.currentTab === 6) {
       const emptyText = this.add.text(width / 2, height / 2 + 20, 
         'Chưa có màn chơi tự tạo nào!\nHãy vào TRÌNH TẠO MÀN để tự thiết kế nhé.', {
         fontFamily: 'Silkscreen, monospace',
@@ -220,7 +240,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const y = startY + row * (cardHeight + 15);
 
       const progress = LevelStorageRepository.getLevelProgress(level.id);
-      const isUnlocked = progress.unlocked || this.currentTab === 4;
+      const isUnlocked = progress.unlocked || globalIdx === 0 || this.currentTab === 6;
 
       const cardContainer = this.add.container(x, y);
 
@@ -272,7 +292,7 @@ export class LevelSelectScene extends Phaser.Scene {
           this.soundSynth.playClick();
           this.scene.start('GameScene', {
             levelData: level,
-            mode: this.currentTab === 4 ? GameMode.Custom : GameMode.Standard
+            mode: this.currentTab === 6 ? GameMode.Custom : GameMode.Standard
           });
         });
       }
