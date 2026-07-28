@@ -6,9 +6,10 @@ import { LevelData, GameMode } from '../domain/types';
 
 export class LevelSelectScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
-  private currentTab: number = 1; // Chapter 1, 2, 3 or 4 (Custom)
+  public currentTab: number = 1; // Chapter 1, 2, 3 or 4 (Custom)
   private currentPage: number = 1;
   private itemsPerPage: number = 10; // 5 cols x 2 rows
+  public tabsContainer: Phaser.GameObjects.Container | null = null;
   private contentContainer: Phaser.GameObjects.Container | null = null;
   private pageLevels: LevelData[] = [];
 
@@ -53,6 +54,16 @@ export class LevelSelectScene extends Phaser.Scene {
 
     // Register Hotkeys
     this.setupInputListeners();
+  }
+
+  public switchTab(tabId: number) {
+    if (this.currentTab !== tabId) {
+      this.soundSynth.playClick();
+      this.currentTab = tabId;
+      this.currentPage = 1;
+      this.createTabs();
+      this.renderLevelGrid();
+    }
   }
 
   private setupInputListeners() {
@@ -123,6 +134,11 @@ export class LevelSelectScene extends Phaser.Scene {
     const { width } = this.scale;
     const tabY = 85;
 
+    if (this.tabsContainer) {
+      this.tabsContainer.destroy();
+    }
+    this.tabsContainer = this.add.container(0, 0);
+
     const tabs = [
       { id: 1, label: 'CH.1 TẬP SỰ' },
       { id: 2, label: 'CH.2 THÀNH THẠO' },
@@ -138,8 +154,10 @@ export class LevelSelectScene extends Phaser.Scene {
       const isSelected = this.currentTab === tab.id;
 
       const container = this.add.container(x, tabY);
-      const bg = this.add.graphics();
+      (container as any).isSelected = isSelected;
+      (container as any).tabId = tab.id;
 
+      const bg = this.add.graphics();
       bg.fillStyle(isSelected ? 0x2b7fff : 0x1e2638, 1);
       bg.fillRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
       bg.lineStyle(2, isSelected ? 0x64ffda : 0x3b4866, 1);
@@ -158,13 +176,10 @@ export class LevelSelectScene extends Phaser.Scene {
       );
 
       container.on('pointerdown', () => {
-        if (this.currentTab !== tab.id) {
-          this.soundSynth.playClick();
-          this.currentTab = tab.id;
-          this.currentPage = 1;
-          this.renderLevelGrid();
-        }
+        this.switchTab(tab.id);
       });
+
+      this.tabsContainer!.add(container);
     });
   }
 
