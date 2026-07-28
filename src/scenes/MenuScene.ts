@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
+import { GameUIBridge } from '../ui/GameUIBridge';
 
 export class MenuScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
+  private uiBridge = GameUIBridge.getInstance();
   private isHelpOpen = false;
 
   constructor() {
@@ -99,12 +101,7 @@ export class MenuScene extends Phaser.Scene {
     }
 
     // Hide HTML Overlays
-    const header = document.getElementById('game-header');
-    if (header) header.classList.add('hidden');
-    const controls = document.getElementById('game-controls-overlay');
-    if (controls) controls.classList.add('hidden');
-    const dpad = document.getElementById('dpad-overlay');
-    if (dpad) dpad.classList.add('hidden');
+    this.uiBridge.hideGameHUD();
   }
 
   private createMenuButton(x: number, y: number, label: string, onClick: () => void) {

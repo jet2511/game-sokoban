@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { solveSokoban } from './sokobanSolver.js';
 
 // 36 Verified Solvable Microban Sokoban Levels
 const VERIFIED_LEVELS = [
@@ -306,7 +307,23 @@ const VERIFIED_LEVELS = [
   }
 ];
 
-const code = `export interface RawLevel {
+console.log('🧪 Verifying all 36 Microban levels with Sokoban BFS Solver...\n');
+
+let failed = 0;
+VERIFIED_LEVELS.forEach(level => {
+  const res = solveSokoban(level.xsb, { maxIterations: 200000 });
+  if (!res.solvable) {
+    failed++;
+    console.log(`❌ [${level.id}] ${level.name}: ${res.reason}`);
+  } else {
+    console.log(`✅ [${level.id}] ${level.name}: ${res.steps} steps (Solvable)`);
+  }
+});
+
+if (failed === 0) {
+  console.log('\n🎉 ALL 36/36 LEVELS ARE 100% VERIFIED SOLVABLE!');
+
+  const code = `export interface RawLevel {
   id: string;
   chapter: number;
   name: string;
@@ -318,5 +335,9 @@ const code = `export interface RawLevel {
 export const MICROBAN_LEVELS: RawLevel[] = ${JSON.stringify(VERIFIED_LEVELS, null, 2)};
 `;
 
-fs.writeFileSync('src/data/levels/microban.ts', code, 'utf8');
-console.log('💾 Successfully updated src/data/levels/microban.ts!');
+  fs.writeFileSync('src/data/levels/microban.ts', code, 'utf8');
+  console.log('💾 Overwritten src/data/levels/microban.ts with 36/36 verified solvable levels!');
+} else {
+  console.error(`\n❌ Failed: ${failed} levels unsolvable. Fix them before saving!`);
+}
+

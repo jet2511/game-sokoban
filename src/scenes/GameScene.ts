@@ -5,9 +5,14 @@ import { SokobanSolver } from '../navigation/SokobanSolver';
 import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
 import { LevelStorageRepository } from '../repository/LevelStorageRepository';
 import { DEFAULT_LEVELS } from '../data/defaultLevels';
+import { GameUIBridge } from '../ui/GameUIBridge';
+import { GameBoardRenderer } from './components/GameBoardRenderer';
+import { RetroToast } from '../ui/RetroToast';
 
 export class GameScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
+  private uiBridge = GameUIBridge.getInstance();
+  private boardRenderer!: GameBoardRenderer;
 
   private levelData!: LevelData;
   private mode: GameMode = GameMode.Standard;
@@ -73,23 +78,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = this.scale;
+    this.boardRenderer = new GameBoardRenderer(this);
+    this.boardRenderer.drawRetroBackground();
 
-    // Solid background fill to clear previous scene graphics
-    const bgGraphics = this.add.graphics();
-    bgGraphics.fillStyle(0x121824, 1);
-    bgGraphics.fillRect(0, 0, width, height);
-
-    // Decorative subtle retro grid
-    bgGraphics.lineStyle(1, 0x1e2638, 0.4);
-    for (let x = 0; x < width; x += 32) {
-      bgGraphics.lineBetween(x, 0, x, height);
-    }
-    for (let y = 0; y < height; y += 32) {
-      bgGraphics.lineBetween(0, y, width, y);
-    }
-
-    this.setupBoardDimensions();
+    const config = this.boardRenderer.calculateBoardConfig(this.levelData.width, this.levelData.height);
+    this.tileSize = config.tileSize;
+    this.boardOffsetX = config.boardOffsetX;
+    this.boardOffsetY = config.boardOffsetY;
 
     this.renderBoard();
     this.setupInputListeners();
@@ -111,21 +106,6 @@ export class GameScene extends Phaser.Scene {
     this.updateHUD();
   }
 
-  private setupBoardDimensions() {
-    const { width, height } = this.scale;
-
-    // Dynamic tile size fitting screen
-    const maxTileW = Math.floor((width - 60) / this.levelData.width);
-    const maxTileH = Math.floor((height - 160) / this.levelData.height);
-    this.tileSize = Math.max(24, Math.min(64, Math.min(maxTileW, maxTileH)));
-
-    const boardWidth = this.levelData.width * this.tileSize;
-    const boardHeight = this.levelData.height * this.tileSize;
-
-    this.boardOffsetX = Math.floor((width - boardWidth) / 2);
-    this.boardOffsetY = Math.floor((height - boardHeight) / 2) + 20;
-  }
-
   private renderBoard() {
     this.tileMapSprites = [];
 
@@ -140,7 +120,7 @@ export class GameScene extends Phaser.Scene {
         floorSprite.setDisplaySize(this.tileSize, this.tileSize);
 
         const tileType = this.grid[y][x];
-        const textureName = this.getTextureForTile(tileType);
+        const textureName = this.boardRenderer.getTextureForTile(tileType);
 
         const tileSprite = this.add.sprite(posX, posY, textureName);
         tileSprite.setDisplaySize(this.tileSize, this.tileSize);
@@ -161,19 +141,6 @@ export class GameScene extends Phaser.Scene {
         }
       }
       this.tileMapSprites.push(rowSprites);
-    }
-  }
-
-  private getTextureForTile(tile: TileType): string {
-    switch (tile) {
-      case TileType.Wall: return 'wall';
-      case TileType.Target: return 'target';
-      case TileType.Box: return 'box';
-      case TileType.BoxOnTarget: return 'box_target';
-      case TileType.Player:
-      case TileType.PlayerOnTarget: return 'player';
-      case TileType.Empty:
-      default: return 'floor';
     }
   }
 
@@ -278,79 +245,38 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupHTMLOverlay() {
-    const header = document.getElementById('game-header');
-    if (header) {
-      header.classList.remove('hidden');
-      const titleElem = document.getElementById('level-title');
-      if (titleElem) titleElem.innerText = this.levelData.name;
-    }
+    this.uiBridge.showGameHUD(this.levelData.name);
 
-    const controls = document.getElementById('game-controls-overlay');
-    if (controls) controls.classList.remove('hidden');
-
-    const dpad = document.getElementById('dpad-overlay');
-    if (dpad) dpad.classList.remove('hidden');
-
-    // Header buttons
-    const btnBack = document.getElementById('btn-back');
-    if (btnBack) {
-      btnBack.onclick = () => {
+    this.uiBridge.bindHUDCallbacks({
+      onBack: () => {
         this.soundSynth.playClick();
         this.returnToLevelSelect();
-      };
-    }
-
-    const btnSound = document.getElementById('btn-sound');
-    if (btnSound) {
-      btnSound.onclick = () => {
+      },
+      onSoundToggle: () => {
         const isMuted = this.soundSynth.toggleMute();
-        const icon = document.getElementById('sound-icon');
-        if (icon) icon.innerText = isMuted ? '🔇' : '🔊';
-      };
-    }
-
-    // Control buttons
-    const btnHint = document.getElementById('btn-hint');
-    if (btnHint) {
-      btnHint.onclick = () => this.requestHint();
-    }
-
-    const btnUndo = document.getElementById('btn-undo');
-    if (btnUndo) {
-      btnUndo.onclick = () => this.undo();
-    }
-
-    const btnRedo = document.getElementById('btn-redo');
-    if (btnRedo) {
-      btnRedo.onclick = () => this.redo();
-    }
-
-    const btnReset = document.getElementById('btn-reset');
-    if (btnReset) {
-      btnReset.onclick = () => this.resetLevel();
-    }
-
-    // Modal buttons
-    const modal = document.getElementById('modal-win');
-    if (modal) modal.classList.add('hidden');
-
-    const btnRestartWin = document.getElementById('btn-restart-win');
-    if (btnRestartWin) {
-      btnRestartWin.onclick = () => {
+        this.uiBridge.updateSoundToggleIcon(isMuted);
+      },
+      onHint: () => this.requestHint(),
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo(),
+      onReset: () => this.resetLevel(),
+      onRestartWin: () => {
         this.soundSynth.playClick();
-        if (modal) modal.classList.add('hidden');
+        this.uiBridge.hideWinModal();
         this.scene.restart();
-      };
-    }
-
-    const btnNextLevel = document.getElementById('btn-next-level');
-    if (btnNextLevel) {
-      btnNextLevel.onclick = () => {
+      },
+      onNextLevelWin: () => {
         this.soundSynth.playClick();
-        if (modal) modal.classList.add('hidden');
+        this.uiBridge.hideWinModal();
         this.loadNextLevel();
-      };
-    }
+      },
+      onDPadMove: (direction) => {
+        if (!this.isGameFinished && !this.isAutoMoving) {
+          const dirEnum = Direction[direction.charAt(0) + direction.slice(1).toLowerCase() as keyof typeof Direction];
+          if (dirEnum) this.movePlayer(dirEnum);
+        }
+      }
+    });
 
     // Register cleanup listener on scene shutdown / destroy to prevent memory leaks
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanupHTMLOverlay());
@@ -555,7 +481,7 @@ export class GameScene extends Phaser.Scene {
   private updateTileSprite(x: number, y: number) {
     if (y < 0 || y >= this.tileMapSprites.length || x < 0 || x >= this.tileMapSprites[y].length) return;
     const tileType = this.grid[y][x];
-    const textureName = this.getTextureForTile(tileType);
+    const textureName = this.boardRenderer.getTextureForTile(tileType);
     this.tileMapSprites[y][x].setTexture(textureName);
   }
 
@@ -581,26 +507,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHUD() {
-    const stepsElem = document.getElementById('stat-steps');
-    if (stepsElem) stepsElem.innerText = this.stepsCount.toString();
-
-    const timeElem = document.getElementById('stat-time');
-    if (timeElem) {
-      const mins = Math.floor(this.elapsedTime / 60).toString().padStart(2, '0');
-      const secs = (this.elapsedTime % 60).toString().padStart(2, '0');
-      timeElem.innerText = `${mins}:${secs}`;
-    }
-
-    const boxesElem = document.getElementById('stat-boxes');
-    if (boxesElem) {
-      boxesElem.innerText = `${this.countBoxesOnTarget()}/${this.totalTargets}`;
-    }
-
-    const undoCount = document.getElementById('undo-count');
-    if (undoCount) undoCount.innerText = this.undoStack.length.toString();
-
-    const redoCount = document.getElementById('redo-count');
-    if (redoCount) redoCount.innerText = this.redoStack.length.toString();
+    this.uiBridge.updateHUDStats(
+      this.stepsCount,
+      this.elapsedTime,
+      this.countBoxesOnTarget(),
+      this.totalTargets
+    );
+    this.uiBridge.updateUndoRedoCounts(
+      this.undoStack.length,
+      this.redoStack.length
+    );
   }
 
   private checkWinCondition() {
@@ -647,31 +563,16 @@ export class GameScene extends Phaser.Scene {
       nextLevel
     );
 
-    const modal = document.getElementById('modal-win');
-    if (modal) modal.classList.remove('hidden');
+    const bestSteps = progress.bestSteps ? Math.min(progress.bestSteps, this.stepsCount) : this.stepsCount;
+    const mins = Math.floor(this.elapsedTime / 60).toString().padStart(2, '0');
+    const secs = (this.elapsedTime % 60).toString().padStart(2, '0');
 
-    const winSteps = document.getElementById('win-steps');
-    if (winSteps) winSteps.innerText = this.stepsCount.toString();
-
-    const winBestSteps = document.getElementById('win-best-steps');
-    if (winBestSteps) {
-      winBestSteps.innerText = (progress.bestSteps ? Math.min(progress.bestSteps, this.stepsCount) : this.stepsCount).toString();
-    }
-
-    const winTime = document.getElementById('win-time');
-    if (winTime) {
-      const mins = Math.floor(this.elapsedTime / 60).toString().padStart(2, '0');
-      const secs = (this.elapsedTime % 60).toString().padStart(2, '0');
-      winTime.innerText = `${mins}:${secs}`;
-    }
-
-    const winStarsContainer = document.getElementById('win-stars');
-    if (winStarsContainer) {
-      winStarsContainer.innerHTML = 
-        `<span class="star ${stars >= 1 ? 'lit' : ''}">★</span>` +
-        `<span class="star ${stars >= 2 ? 'lit' : ''}">★</span>` +
-        `<span class="star ${stars >= 3 ? 'lit' : ''}">★</span>`;
-    }
+    this.uiBridge.showWinModal({
+      steps: this.stepsCount,
+      bestSteps,
+      timeFormatted: `${mins}:${secs}`,
+      stars
+    });
   }
 
   private findNextLevelId(): string | undefined {
@@ -701,12 +602,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private hideHTMLOverlay() {
-    const header = document.getElementById('game-header');
-    if (header) header.classList.add('hidden');
-    const controls = document.getElementById('game-controls-overlay');
-    if (controls) controls.classList.add('hidden');
-    const dpad = document.getElementById('dpad-overlay');
-    if (dpad) dpad.classList.add('hidden');
+    this.uiBridge.hideGameHUD();
   }
 
   private requestHint() {
@@ -717,7 +613,7 @@ export class GameScene extends Phaser.Scene {
       this.soundSynth.playMove();
       this.movePlayer(nextDir);
     } else {
-      this.showToast('⚠️ Bàn chơi đã kẹt! Hãy dùng UNDO (Z) hoặc RESET (R).');
+      RetroToast.show('⚠️ Bàn chơi đã kẹt! Hãy dùng UNDO (Z) hoặc RESET (R).', 'warning');
     }
   }
 
