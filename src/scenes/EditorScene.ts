@@ -4,9 +4,11 @@ import { XsbLevelParser } from '../parser/XsbLevelParser';
 import { LevelStorageRepository } from '../repository/LevelStorageRepository';
 import { RetroSoundSynthesizer } from '../audio/RetroSoundSynthesizer';
 import { RetroToast } from '../ui/RetroToast';
+import { GameUIBridge } from '../ui/GameUIBridge';
 
 export class EditorScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
+  private uiBridge = GameUIBridge.getInstance();
 
   private gridWidth: number = 10;
   private gridHeight: number = 8;
@@ -66,12 +68,7 @@ export class EditorScene extends Phaser.Scene {
     this.setupInputListeners();
 
     // Hide Game HUD Overlay
-    const header = document.getElementById('game-header');
-    if (header) header.classList.add('hidden');
-    const controls = document.getElementById('game-controls-overlay');
-    if (controls) controls.classList.add('hidden');
-    const dpad = document.getElementById('dpad-overlay');
-    if (dpad) dpad.classList.add('hidden');
+    this.uiBridge.hideGameHUD();
   }
 
   private setupInputListeners() {
