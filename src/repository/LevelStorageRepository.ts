@@ -20,8 +20,8 @@ export class LevelStorageRepository {
       return map[levelId];
     }
     // Default progress for the first level of each chapter (unlocked by default)
-    const firstLevelIds = ['mb_01', 'mb_13', 'mb_25', 'lvl_c1_1', 'lvl_c2_1', 'lvl_c3_1'];
-    const isUnlockedByDefault = firstLevelIds.includes(levelId);
+    const firstLevelIds = ['mb_01', 'mb_13', 'mb_25', 'mb2_01', 'cl_01', 'lvl_c1_1', 'lvl_c2_1', 'lvl_c3_1'];
+    const isUnlockedByDefault = firstLevelIds.includes(levelId) || levelId.endsWith('_01');
     return {
       levelId,
       unlocked: isUnlockedByDefault,

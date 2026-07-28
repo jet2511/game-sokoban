@@ -116,7 +116,9 @@ export class LevelSelectScene extends Phaser.Scene {
         if (levelIndex >= 0 && levelIndex < this.pageLevels.length) {
           const targetLevel = this.pageLevels[levelIndex];
           const progress = LevelStorageRepository.getLevelProgress(targetLevel.id);
-          const isUnlocked = progress.unlocked || this.currentTab === 6;
+          const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+          const globalIdx = startIndex + levelIndex;
+          const isUnlocked = progress.unlocked || globalIdx === 0 || this.currentTab === 6;
 
           if (isUnlocked) {
             this.soundSynth.playClick();
@@ -238,7 +240,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const y = startY + row * (cardHeight + 15);
 
       const progress = LevelStorageRepository.getLevelProgress(level.id);
-      const isUnlocked = progress.unlocked || this.currentTab === 6;
+      const isUnlocked = progress.unlocked || globalIdx === 0 || this.currentTab === 6;
 
       const cardContainer = this.add.container(x, y);
 
