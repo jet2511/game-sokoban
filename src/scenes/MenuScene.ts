@@ -6,6 +6,7 @@ export class MenuScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
   private uiBridge = GameUIBridge.getInstance();
   private isHelpOpen = false;
+  private onKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
     super('MenuScene');
@@ -66,25 +67,36 @@ export class MenuScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    // Buttons with clean retro text
+    // Buttons with retro text & hover micro-interactions
     this.createMenuButton(width / 2, height * 0.58, '▶ [1] CHƠI THEO MÀN', () => {
       this.soundSynth.playClick();
       this.scene.start('LevelSelectScene');
     });
 
-    this.createMenuButton(width / 2, height * 0.68, '⚙ [2] TRÌNH TẠO MÀN', () => {
+    this.createMenuButton(width / 2, height * 0.68, '[*] [2] TRÌNH TẠO MÀN', () => {
       this.soundSynth.playClick();
       this.scene.start('EditorScene');
     });
 
-    this.createMenuButton(width / 2, height * 0.78, '? [3/H] HƯỚNG DẪN CHƠI', () => {
+    this.createMenuButton(width / 2, height * 0.78, '[?] [3/H] HƯỚNG DẪN CHƠI', () => {
       this.soundSynth.playClick();
       this.showHelpModal();
     });
 
-    // Keyboard Shortcuts for MenuScene
+    // Keyboard Shortcuts with event cleanup
+    this.setupInputListeners();
+
+    // Hide HTML Overlays
+    this.uiBridge.hideGameHUD();
+  }
+
+  private setupInputListeners() {
     if (this.input.keyboard) {
-      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+      if (this.onKeyDownHandler) {
+        this.input.keyboard.off('keydown', this.onKeyDownHandler);
+      }
+
+      this.onKeyDownHandler = (event: KeyboardEvent) => {
         if (this.isHelpOpen) return;
 
         if (event.code === 'Digit1' || event.code === 'Numpad1' || event.code === 'KeyP') {
@@ -97,11 +109,17 @@ export class MenuScene extends Phaser.Scene {
           this.soundSynth.playClick();
           this.showHelpModal();
         }
+      };
+
+      this.input.keyboard.on('keydown', this.onKeyDownHandler);
+
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        if (this.onKeyDownHandler && this.input.keyboard) {
+          this.input.keyboard.off('keydown', this.onKeyDownHandler);
+          this.onKeyDownHandler = null;
+        }
       });
     }
-
-    // Hide HTML Overlays
-    this.uiBridge.hideGameHUD();
   }
 
   private createMenuButton(x: number, y: number, label: string, onClick: () => void) {
@@ -130,6 +148,13 @@ export class MenuScene extends Phaser.Scene {
     );
 
     btnContainer.on('pointerover', () => {
+      this.tweens.add({
+        targets: btnContainer,
+        scaleX: 1.03,
+        scaleY: 1.03,
+        duration: 100,
+        ease: 'Power1'
+      });
       bg.clear();
       bg.fillStyle(0x2a354d, 1);
       bg.fillRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 8);
@@ -139,6 +164,13 @@ export class MenuScene extends Phaser.Scene {
     });
 
     btnContainer.on('pointerout', () => {
+      this.tweens.add({
+        targets: btnContainer,
+        scaleX: 1.0,
+        scaleY: 1.0,
+        duration: 100,
+        ease: 'Power1'
+      });
       bg.clear();
       bg.fillStyle(0x1e2638, 1);
       bg.fillRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 8);
@@ -165,7 +197,7 @@ export class MenuScene extends Phaser.Scene {
     card.lineStyle(4, 0x3b4866, 1);
     card.strokeRoundedRect(width / 2 - 220, height / 2 - 180, 440, 360, 12);
 
-    const title = this.add.text(width / 2, height / 2 - 145, '📜 HƯỚNG DẪN CHƠI', {
+    const title = this.add.text(width / 2, height / 2 - 145, '[?] HƯỚNG DẪN CHƠI', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '18px',
       color: '#ffd700'
@@ -206,11 +238,43 @@ export class MenuScene extends Phaser.Scene {
       Phaser.Geom.Rectangle.Contains
     );
 
+    closeBtnContainer.on('pointerover', () => {
+      this.tweens.add({
+        targets: closeBtnContainer,
+        scaleX: 1.04,
+        scaleY: 1.04,
+        duration: 100,
+        ease: 'Power1'
+      });
+      closeBg.clear();
+      closeBg.fillStyle(0x354363, 1);
+      closeBg.fillRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+      closeBg.lineStyle(2, 0xffd700, 1);
+      closeBg.strokeRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+      closeText.setColor('#ffd700');
+    });
+
+    closeBtnContainer.on('pointerout', () => {
+      this.tweens.add({
+        targets: closeBtnContainer,
+        scaleX: 1.0,
+        scaleY: 1.0,
+        duration: 100,
+        ease: 'Power1'
+      });
+      closeBg.clear();
+      closeBg.fillStyle(0x2a354d, 1);
+      closeBg.fillRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+      closeBg.lineStyle(2, 0x64ffda, 1);
+      closeBg.strokeRoundedRect(-closeBtnWidth / 2, -closeBtnHeight / 2, closeBtnWidth, closeBtnHeight, 6);
+      closeText.setColor('#64ffda');
+    });
+
     const closeHelpModal = () => {
       if (!this.isHelpOpen) return;
       this.isHelpOpen = false;
       this.soundSynth.playClick();
-      if (this.input.keyboard) {
+      if (this.input.keyboard && keyListener) {
         this.input.keyboard.off('keydown', keyListener);
       }
       overlay.destroy();

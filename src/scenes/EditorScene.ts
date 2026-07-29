@@ -19,7 +19,8 @@ export class EditorScene extends Phaser.Scene {
   private boardOffsetX: number = 0;
   private boardOffsetY: number = 0;
   private tileSprites: Phaser.GameObjects.Sprite[][] = [];
-  private paletteButtons: { container: Phaser.GameObjects.Container; tileType: TileType; bg: Phaser.GameObjects.Graphics }[] = [];
+  private paletteButtons: { container: Phaser.GameObjects.Container; tileType: TileType; bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text }[] = [];
+  private onKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
     super('EditorScene');
@@ -49,13 +50,19 @@ export class EditorScene extends Phaser.Scene {
       color: '#ffd700'
     }).setOrigin(0.5);
 
-    // Back Button
+    // Back Button with enlarged hitArea & hover effect
     const backBtn = this.add.text(30, 35, '◀ MENU', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '14px',
       color: '#64ffda'
-    }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+    }).setOrigin(0, 0.5).setInteractive({
+      useHandCursor: true,
+      hitArea: new Phaser.Geom.Rectangle(-10, -12, 100, 32),
+      hitAreaCallback: Phaser.Geom.Rectangle.Contains
+    });
 
+    backBtn.on('pointerover', () => backBtn.setColor('#ffd700'));
+    backBtn.on('pointerout', () => backBtn.setColor('#64ffda'));
     backBtn.on('pointerdown', () => {
       this.soundSynth.playClick();
       this.scene.start('MenuScene');
@@ -73,7 +80,11 @@ export class EditorScene extends Phaser.Scene {
 
   private setupInputListeners() {
     if (this.input.keyboard) {
-      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+      if (this.onKeyDownHandler) {
+        this.input.keyboard.off('keydown', this.onKeyDownHandler);
+      }
+
+      this.onKeyDownHandler = (event: KeyboardEvent) => {
         if (event.code === 'Escape' || event.code === 'KeyB') {
           this.soundSynth.playClick();
           this.scene.start('MenuScene');
@@ -101,8 +112,17 @@ export class EditorScene extends Phaser.Scene {
             const customLevel = this.buildCustomLevelData();
             LevelStorageRepository.saveCustomLevel(customLevel);
             this.soundSynth.playWin();
-            RetroToast.show('✅ Đã lưu màn chơi tự tạo vào danh sách!', 'success');
+            RetroToast.show('Đã lưu màn chơi tự tạo vào danh sách!', 'success');
           }
+        }
+      };
+
+      this.input.keyboard.on('keydown', this.onKeyDownHandler);
+
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        if (this.onKeyDownHandler && this.input.keyboard) {
+          this.input.keyboard.off('keydown', this.onKeyDownHandler);
+          this.onKeyDownHandler = null;
         }
       });
     }
@@ -117,6 +137,8 @@ export class EditorScene extends Phaser.Scene {
   private setupPalette() {
     const { width } = this.scale;
     const paletteY = 85;
+
+    this.paletteButtons = [];
 
     const paletteItems = [
       { tile: TileType.Wall, label: 'Tường (#)' },
@@ -142,14 +164,55 @@ export class EditorScene extends Phaser.Scene {
       const text = this.add.text(0, 0, item.label, {
         fontFamily: 'Silkscreen, monospace',
         fontSize: '10px',
-        color: '#ffffff'
+        color: isSelected ? '#ffffff' : '#c4d4f2'
       }).setOrigin(0.3, 0.5);
 
       container.add([bg, icon, text]);
       container.setSize(itemWidth, 34);
-      container.setInteractive({ useHandCursor: true });
+      container.setInteractive({
+        useHandCursor: true,
+        hitArea: new Phaser.Geom.Rectangle(-itemWidth / 2, -17, itemWidth, 34),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains
+      });
 
-      this.paletteButtons.push({ container, tileType: item.tile, bg });
+      this.paletteButtons.push({ container, tileType: item.tile, bg, text });
+
+      // Hover micro-interactions
+      container.on('pointerover', () => {
+        if (this.selectedTileType !== item.tile) {
+          this.tweens.add({
+            targets: container,
+            scaleX: 1.04,
+            scaleY: 1.04,
+            duration: 100,
+            ease: 'Power1'
+          });
+          bg.clear();
+          bg.fillStyle(0x27344d, 1);
+          bg.fillRoundedRect(-itemWidth / 2, -17, itemWidth, 34, 6);
+          bg.lineStyle(2, 0x64ffda, 1);
+          bg.strokeRoundedRect(-itemWidth / 2, -17, itemWidth, 34, 6);
+          text.setColor('#64ffda');
+        }
+      });
+
+      container.on('pointerout', () => {
+        if (this.selectedTileType !== item.tile) {
+          this.tweens.add({
+            targets: container,
+            scaleX: 1.0,
+            scaleY: 1.0,
+            duration: 100,
+            ease: 'Power1'
+          });
+          bg.clear();
+          bg.fillStyle(0x1e2638, 1);
+          bg.fillRoundedRect(-itemWidth / 2, -17, itemWidth, 34, 6);
+          bg.lineStyle(2, 0x3b4866, 1);
+          bg.strokeRoundedRect(-itemWidth / 2, -17, itemWidth, 34, 6);
+          text.setColor('#c4d4f2');
+        }
+      });
 
       container.on('pointerdown', () => {
         this.soundSynth.playClick();
@@ -171,6 +234,15 @@ export class EditorScene extends Phaser.Scene {
     this.paletteButtons.forEach(btn => {
       const isSelected = btn.tileType === this.selectedTileType;
       this.drawPaletteBg(btn.bg, 110, isSelected);
+      btn.text.setColor(isSelected ? '#ffffff' : '#c4d4f2');
+      if (isSelected) {
+        this.tweens.add({
+          targets: btn.container,
+          scaleX: 1.0,
+          scaleY: 1.0,
+          duration: 100
+        });
+      }
     });
   }
 
@@ -262,19 +334,19 @@ export class EditorScene extends Phaser.Scene {
       }
     });
 
-    this.createActionButton(width / 2, btnY, '💾 LƯU MÀN CHƠI', '#00e676', () => {
+    this.createActionButton(width / 2, btnY, '[S] LƯU MÀN CHƠI', '#00e676', () => {
       if (this.validateLevel()) {
         const customLevel = this.buildCustomLevelData();
         LevelStorageRepository.saveCustomLevel(customLevel);
         this.soundSynth.playWin();
-        RetroToast.show('✅ Đã lưu màn chơi tự tạo vào danh sách!', 'success');
+        RetroToast.show('Đã lưu màn chơi tự tạo vào danh sách!', 'success');
       }
     });
 
-    this.createActionButton(width / 2 + 160, btnY, '📋 XUẤT MÃ XSB', '#ffd700', () => {
+    this.createActionButton(width / 2 + 160, btnY, '[*] XUẤT MÃ XSB', '#ffd700', () => {
       const xsb = XsbLevelParser.serialize(this.grid);
       navigator.clipboard.writeText(xsb).then(() => {
-        RetroToast.show('📋 Đã sao chép mã XSB vào Clipboard!', 'success');
+        RetroToast.show('Đã sao chép mã XSB vào Clipboard!', 'success');
       }).catch(() => {
         RetroToast.show('Mã XSB: ' + xsb.substring(0, 30) + '...', 'info');
       });
@@ -286,11 +358,12 @@ export class EditorScene extends Phaser.Scene {
 
     const btnWidth = 140;
     const btnHeight = 38;
+    const colorInt = Phaser.Display.Color.HexStringToColor(colorHex).color;
 
     const bg = this.add.graphics();
     bg.fillStyle(0x1e2638, 1);
     bg.fillRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
-    bg.lineStyle(2, Phaser.Display.Color.HexStringToColor(colorHex).color, 1);
+    bg.lineStyle(2, colorInt, 1);
     bg.strokeRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
 
     const text = this.add.text(0, 0, label, {
@@ -301,7 +374,43 @@ export class EditorScene extends Phaser.Scene {
 
     btnContainer.add([bg, text]);
     btnContainer.setSize(btnWidth, btnHeight);
-    btnContainer.setInteractive({ useHandCursor: true });
+    btnContainer.setInteractive({
+      useHandCursor: true,
+      hitArea: new Phaser.Geom.Rectangle(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight),
+      hitAreaCallback: Phaser.Geom.Rectangle.Contains
+    });
+
+    btnContainer.on('pointerover', () => {
+      this.tweens.add({
+        targets: btnContainer,
+        scaleX: 1.04,
+        scaleY: 1.04,
+        duration: 100,
+        ease: 'Power1'
+      });
+      bg.clear();
+      bg.fillStyle(0x27344d, 1);
+      bg.fillRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
+      bg.lineStyle(2, 0x64ffda, 1);
+      bg.strokeRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
+      text.setColor('#64ffda');
+    });
+
+    btnContainer.on('pointerout', () => {
+      this.tweens.add({
+        targets: btnContainer,
+        scaleX: 1.0,
+        scaleY: 1.0,
+        duration: 100,
+        ease: 'Power1'
+      });
+      bg.clear();
+      bg.fillStyle(0x1e2638, 1);
+      bg.fillRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
+      bg.lineStyle(2, colorInt, 1);
+      bg.strokeRoundedRect(-btnWidth / 2, -btnHeight / 2, btnWidth, btnHeight, 6);
+      text.setColor(colorHex);
+    });
 
     btnContainer.on('pointerdown', onClick);
   }
@@ -325,15 +434,15 @@ export class EditorScene extends Phaser.Scene {
     }
 
     if (playerCount !== 1) {
-      RetroToast.show('⚠️ Màn chơi phải có chính xác 1 Nhân Vật (@)!', 'warning');
+      RetroToast.show('Màn chơi phải có chính xác 1 Nhân Vật (@)!', 'warning');
       return false;
     }
     if (boxCount === 0 || targetCount === 0) {
-      RetroToast.show('⚠️ Màn chơi phải có ít nhất 1 Thùng ($) và 1 Đích (.)!', 'warning');
+      RetroToast.show('Màn chơi phải có ít nhất 1 Thùng ($) và 1 Đích (.)!', 'warning');
       return false;
     }
     if (boxCount !== targetCount) {
-      RetroToast.show(`⚠️ Số thùng (${boxCount}) phải bằng số vị trí đích (${targetCount})!`, 'warning');
+      RetroToast.show(`Số thùng (${boxCount}) phải bằng số vị trí đích (${targetCount})!`, 'warning');
       return false;
     }
 

@@ -6,12 +6,13 @@ import { LevelData, GameMode } from '../domain/types';
 
 export class LevelSelectScene extends Phaser.Scene {
   private soundSynth = RetroSoundSynthesizer.getInstance();
-  public currentTab: number = 1; // Chapter 1, 2, 3 or 4 (Custom)
+  public currentTab: number = 1; // Chapter 1, 2, 3, 4, 5 or 6 (Custom)
   private currentPage: number = 1;
   private itemsPerPage: number = 10; // 5 cols x 2 rows
   public tabsContainer: Phaser.GameObjects.Container | null = null;
   private contentContainer: Phaser.GameObjects.Container | null = null;
   private pageLevels: LevelData[] = [];
+  private onKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
     super('LevelSelectScene');
@@ -34,13 +35,19 @@ export class LevelSelectScene extends Phaser.Scene {
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    // Back to Menu Button
+    // Back to Menu Button with enlarged touch area & hover feedback
     const backBtn = this.add.text(30, 35, '◀ MENU (ESC)', {
       fontFamily: 'Silkscreen, monospace',
       fontSize: '14px',
       color: '#64ffda'
-    }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+    }).setOrigin(0, 0.5).setInteractive({
+      useHandCursor: true,
+      hitArea: new Phaser.Geom.Rectangle(-10, -12, 140, 32),
+      hitAreaCallback: Phaser.Geom.Rectangle.Contains
+    });
 
+    backBtn.on('pointerover', () => backBtn.setColor('#ffd700'));
+    backBtn.on('pointerout', () => backBtn.setColor('#64ffda'));
     backBtn.on('pointerdown', () => {
       this.soundSynth.playClick();
       this.scene.start('MenuScene');
@@ -56,6 +63,13 @@ export class LevelSelectScene extends Phaser.Scene {
     this.setupInputListeners();
   }
 
+  public getAllLevelsForTab(tabId: number): LevelData[] {
+    if (tabId <= 5) {
+      return DEFAULT_LEVELS.filter(l => l.chapter === tabId);
+    }
+    return LevelStorageRepository.getCustomLevels();
+  }
+
   public switchTab(tabId: number) {
     if (this.currentTab !== tabId) {
       this.soundSynth.playClick();
@@ -68,22 +82,22 @@ export class LevelSelectScene extends Phaser.Scene {
 
   private setupInputListeners() {
     if (this.input.keyboard) {
-      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+      // Remove previous listener to prevent duplication memory leak
+      if (this.onKeyDownHandler) {
+        this.input.keyboard.off('keydown', this.onKeyDownHandler);
+      }
+
+      this.onKeyDownHandler = (event: KeyboardEvent) => {
         if (event.code === 'Escape' || event.code === 'KeyB') {
           this.soundSynth.playClick();
           this.scene.start('MenuScene');
           return;
         }
 
-        let allLevels: LevelData[] = [];
-        if (this.currentTab <= 3) {
-          allLevels = DEFAULT_LEVELS.filter(l => l.chapter === this.currentTab);
-        } else {
-          allLevels = LevelStorageRepository.getCustomLevels();
-        }
+        const allLevels = this.getAllLevelsForTab(this.currentTab);
         const totalPages = Math.max(1, Math.ceil(allLevels.length / this.itemsPerPage));
 
-        if (event.code === 'ArrowLeft' || event.code === 'PageUp') {
+        if (event.code === 'ArrowLeft' || event.code === 'PageUp' || event.code === 'KeyA') {
           if (this.currentPage > 1) {
             this.soundSynth.playClick();
             this.currentPage--;
@@ -92,7 +106,7 @@ export class LevelSelectScene extends Phaser.Scene {
           return;
         }
 
-        if (event.code === 'ArrowRight' || event.code === 'PageDown') {
+        if (event.code === 'ArrowRight' || event.code === 'PageDown' || event.code === 'KeyD') {
           if (this.currentPage < totalPages) {
             this.soundSynth.playClick();
             this.currentPage++;
@@ -128,6 +142,16 @@ export class LevelSelectScene extends Phaser.Scene {
             });
           }
         }
+      };
+
+      this.input.keyboard.on('keydown', this.onKeyDownHandler);
+
+      // Clean up event listener when scene shuts down
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        if (this.onKeyDownHandler && this.input.keyboard) {
+          this.input.keyboard.off('keydown', this.onKeyDownHandler);
+          this.onKeyDownHandler = null;
+        }
       });
     }
   }
@@ -147,10 +171,10 @@ export class LevelSelectScene extends Phaser.Scene {
       { id: 3, label: 'CH.3 CHUYÊN GIA' },
       { id: 4, label: 'CH.4 MICRO II' },
       { id: 5, label: 'CH.5 CỔ ĐIỂN 82' },
-      { id: 6, label: '⚙ TỰ TẠO' }
+      { id: 6, label: '[+] TỰ TẠO' }
     ];
 
-    const tabWidth = 118;
+    const tabWidth = 114;
     const spacing = 8;
     const startX = width / 2 - (tabs.length * (tabWidth + spacing)) / 2 + tabWidth / 2;
 
@@ -180,6 +204,29 @@ export class LevelSelectScene extends Phaser.Scene {
         Phaser.Geom.Rectangle.Contains
       );
 
+      // Micro-interactions (hover effect)
+      container.on('pointerover', () => {
+        if (this.currentTab !== tab.id) {
+          bg.clear();
+          bg.fillStyle(0x27344d, 1);
+          bg.fillRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
+          bg.lineStyle(2, 0x64ffda, 1);
+          bg.strokeRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
+          text.setColor('#64ffda');
+        }
+      });
+
+      container.on('pointerout', () => {
+        if (this.currentTab !== tab.id) {
+          bg.clear();
+          bg.fillStyle(0x1e2638, 1);
+          bg.fillRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
+          bg.lineStyle(2, 0x3b4866, 1);
+          bg.strokeRoundedRect(-tabWidth / 2, -18, tabWidth, 36, 6);
+          text.setColor('#c4d4f2');
+        }
+      });
+
       container.on('pointerdown', () => {
         this.switchTab(tab.id);
       });
@@ -196,13 +243,7 @@ export class LevelSelectScene extends Phaser.Scene {
     }
     this.contentContainer = this.add.container(0, 0);
 
-    let allLevels: LevelData[] = [];
-
-    if (this.currentTab <= 5) {
-      allLevels = DEFAULT_LEVELS.filter(l => l.chapter === this.currentTab);
-    } else {
-      allLevels = LevelStorageRepository.getCustomLevels();
-    }
+    const allLevels = this.getAllLevelsForTab(this.currentTab);
 
     if (allLevels.length === 0 && this.currentTab === 6) {
       const emptyText = this.add.text(width / 2, height / 2 + 20, 
@@ -253,13 +294,22 @@ export class LevelSelectScene extends Phaser.Scene {
       cardContainer.add(bg);
 
       if (!isUnlocked) {
-        const lockText = this.add.text(0, -10, '🔒', { fontSize: '20px' }).setOrigin(0.5);
-        const nameText = this.add.text(0, 22, `MÀN ${globalIdx + 1}`, {
+        // Retro Padlock Graphics (No Unicode emoji)
+        const lockIcon = this.add.graphics();
+        lockIcon.fillStyle(0x445577, 1);
+        lockIcon.fillRoundedRect(-7, -4, 14, 11, 2);
+        lockIcon.lineStyle(2, 0x445577, 1);
+        lockIcon.strokeRoundedRect(-5, -11, 10, 8, 3);
+        lockIcon.fillStyle(0x111622, 1);
+        lockIcon.fillRect(-1, 0, 2, 4);
+
+        const lockLabel = this.add.text(0, 16, `MÀN ${globalIdx + 1}`, {
           fontFamily: 'Silkscreen, monospace',
           fontSize: '10px',
-          color: '#556688'
+          color: '#445577'
         }).setOrigin(0.5);
-        cardContainer.add([lockText, nameText]);
+
+        cardContainer.add([lockIcon, lockLabel]);
       } else {
         const keyLabel = pageIdx < 9 ? `[${pageIdx + 1}]` : '[0]';
         const numText = this.add.text(0, -24, `${keyLabel} ${level.chapter ? level.chapter + '-' + (globalIdx + 1) : globalIdx + 1}`, {
@@ -288,6 +338,37 @@ export class LevelSelectScene extends Phaser.Scene {
           Phaser.Geom.Rectangle.Contains
         );
 
+        // Hover animation & sound feedback
+        cardContainer.on('pointerover', () => {
+          this.tweens.add({
+            targets: cardContainer,
+            scaleX: 1.04,
+            scaleY: 1.04,
+            duration: 100,
+            ease: 'Power1'
+          });
+          bg.clear();
+          bg.fillStyle(progress.completed ? 0x1f3d2f : 0x253147, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 8);
+          bg.lineStyle(2, 0x64ffda, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 8);
+        });
+
+        cardContainer.on('pointerout', () => {
+          this.tweens.add({
+            targets: cardContainer,
+            scaleX: 1.0,
+            scaleY: 1.0,
+            duration: 100,
+            ease: 'Power1'
+          });
+          bg.clear();
+          bg.fillStyle(progress.completed ? 0x1c3127 : 0x1e2638, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 8);
+          bg.lineStyle(2, progress.completed ? 0x00e676 : 0x3b4866, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 8);
+        });
+
         cardContainer.on('pointerdown', () => {
           this.soundSynth.playClick();
           this.scene.start('GameScene', {
@@ -308,9 +389,15 @@ export class LevelSelectScene extends Phaser.Scene {
         fontFamily: 'Silkscreen, monospace',
         fontSize: '11px',
         color: this.currentPage > 1 ? '#64ffda' : '#3b4866'
-      }).setOrigin(0.5).setInteractive({ useHandCursor: this.currentPage > 1 });
+      }).setOrigin(0.5).setInteractive({
+        useHandCursor: this.currentPage > 1,
+        hitArea: new Phaser.Geom.Rectangle(-90, -15, 180, 30),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains
+      });
 
       if (this.currentPage > 1) {
+        prevBtn.on('pointerover', () => prevBtn.setColor('#ffd700'));
+        prevBtn.on('pointerout', () => prevBtn.setColor('#64ffda'));
         prevBtn.on('pointerdown', () => {
           this.soundSynth.playClick();
           this.currentPage--;
@@ -328,9 +415,15 @@ export class LevelSelectScene extends Phaser.Scene {
         fontFamily: 'Silkscreen, monospace',
         fontSize: '11px',
         color: this.currentPage < totalPages ? '#64ffda' : '#3b4866'
-      }).setOrigin(0.5).setInteractive({ useHandCursor: this.currentPage < totalPages });
+      }).setOrigin(0.5).setInteractive({
+        useHandCursor: this.currentPage < totalPages,
+        hitArea: new Phaser.Geom.Rectangle(-90, -15, 180, 30),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains
+      });
 
       if (this.currentPage < totalPages) {
+        nextBtn.on('pointerover', () => nextBtn.setColor('#ffd700'));
+        nextBtn.on('pointerout', () => nextBtn.setColor('#64ffda'));
         nextBtn.on('pointerdown', () => {
           this.soundSynth.playClick();
           this.currentPage++;
