@@ -35,6 +35,7 @@ export class GameScene extends Phaser.Scene {
   private redoStack: MoveActionDelta[] = [];
   private isAutoMoving: boolean = false;
   private isGameFinished: boolean = false;
+  private onKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   // Input Listeners
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -154,8 +155,12 @@ export class GameScene extends Phaser.Scene {
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D)
       };
 
+      if (this.onKeyDownHandler) {
+        this.input.keyboard.off('keydown', this.onKeyDownHandler);
+      }
+
       // Direct key presses
-      this.input.keyboard.on('keydown', (event: KeyboardEvent) => {
+      this.onKeyDownHandler = (event: KeyboardEvent) => {
         if (event.code === 'KeyM') {
           const isMuted = this.soundSynth.toggleMute();
           const icon = document.getElementById('sound-icon');
@@ -221,6 +226,15 @@ export class GameScene extends Phaser.Scene {
 
         if (dir) {
           this.movePlayer(dir);
+        }
+      };
+
+      this.input.keyboard.on('keydown', this.onKeyDownHandler);
+
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        if (this.onKeyDownHandler && this.input.keyboard) {
+          this.input.keyboard.off('keydown', this.onKeyDownHandler);
+          this.onKeyDownHandler = null;
         }
       });
     }

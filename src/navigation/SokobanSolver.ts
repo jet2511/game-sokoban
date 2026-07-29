@@ -102,9 +102,15 @@ export class SokobanSolver {
 
     let maxIterations = 500000;
     let iterations = 0;
+    const startTime = performance.now();
+    const maxTimeoutMs = 500;
 
     while (queue.length > 0 && iterations < maxIterations) {
       iterations++;
+      if (performance.now() - startTime > maxTimeoutMs) {
+        console.warn(`[SokobanSolver] Solving timed out after ${maxTimeoutMs}ms`);
+        return null;
+      }
       const { p, b, fullPath } = queue.shift()!;
 
       if (isWin(b)) {
